@@ -170,7 +170,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.USIL.Metadders
                     operand.metadataNameAssigned = true;
                     operand.metadataNameWithArray = param.ArraySize > 1;
 
-                    if (cbMasks.Count == maxRowOrColumnLength && !param.IsMatrix)
+                    // Only an identity mask covering the whole param may be hidden; a permuted one (e.g. _Rotation.zzxy) must print.
+                    if (cbMasks.Count == maxRowOrColumnLength && !param.IsMatrix && cbMasks.Select((m, i) => m == i).All(x => x))
                     {
                         operand.displayMask = false;
                     }
