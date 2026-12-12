@@ -565,7 +565,15 @@ namespace USCSandbox.Processor
                     _sb.AppendLine($"UsePass \"{usePassName}\"");
                     continue;
                 }
-                
+
+                // Type 2 is a GrabPass: no programs, only the texture it grabs the screen into.
+                if (pass["m_Type"].AsInt == 2)
+                {
+                    var grabName = pass["m_TextureName"].AsString;
+                    _sb.AppendLine(string.IsNullOrEmpty(grabName) ? "GrabPass { }" : $"GrabPass {{ \"{grabName}\" }}");
+                    continue;
+                }
+
                 _sb.AppendLine("Pass {");
                 _sb.Indent();
                 {
