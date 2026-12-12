@@ -68,7 +68,6 @@ namespace USCSandbox.Processor
             for (var i = 0; i < blobManager.Entries.Count; i++)
             {
                 var entryBytes = blobManager.GetRawEntry(i);
-                File.WriteAllBytes($"dbg_entry_{i}.bin", entryBytes);
             }
 
             _sb.AppendLine($"Shader \"{name}\" {{");
@@ -107,15 +106,15 @@ namespace USCSandbox.Processor
                     index = x.ParameterBlobIndex,
                     subProg = blobManager.GetShaderSubProgram((int)x.SubProgramInfo.BlobIndex)
                 })
-                .OrderBy(x => x.subProg.GetProgramType(_engVer))
+                .OrderBy(x => ProgType(x.subProg))
                 .ThenByDescending(x => x.subProg.GlobalKeywords.Concat(x.subProg.LocalKeywords).Count())
                 .ToList();
 
             var subPrograms = basketsInfo.Select(x => x.subProg).ToList();
             ShaderGpuProgramType[] vertTypes = [ShaderGpuProgramType.DX11VertexSM40, ShaderGpuProgramType.ConsoleVS];
             ShaderGpuProgramType[] fragTypes = [ShaderGpuProgramType.DX11PixelSM40, ShaderGpuProgramType.ConsoleFS];
-            var firstVert = subPrograms.FirstOrDefault(x => vertTypes.Contains(x.GetProgramType(_engVer)));
-            var firstFrag = subPrograms.FirstOrDefault(x => fragTypes.Contains(x.GetProgramType(_engVer)));
+            var firstVert = subPrograms.FirstOrDefault(x => vertTypes.Contains(ProgType(x)));
+            var firstFrag = subPrograms.FirstOrDefault(x => fragTypes.Contains(ProgType(x)));
             
             if (firstVert is not null)
             {
@@ -185,11 +184,11 @@ namespace USCSandbox.Processor
                 .Distinct()
                 .ToDictionary(x => x, _ => new HashSet<string>());
             
-            var lastVertext = basketsInfo.LastOrDefault(x => vertTypes.Contains(x.subProg.GetProgramType(_engVer)));
-            var lastFragment = basketsInfo.LastOrDefault(x => fragTypes.Contains(x.subProg.GetProgramType(_engVer)));
+            var lastVertext = basketsInfo.LastOrDefault(x => vertTypes.Contains(ProgType(x.subProg)));
+            var lastFragment = basketsInfo.LastOrDefault(x => fragTypes.Contains(ProgType(x.subProg)));
 
-            bool noVertexVariants = subPrograms.Count(x => vertTypes.Contains(x.GetProgramType(_engVer))) <= 1;
-            bool noFragmentVariants = subPrograms.Count(x => fragTypes.Contains(x.GetProgramType(_engVer))) <= 1;
+            bool noVertexVariants = subPrograms.Count(x => vertTypes.Contains(ProgType(x))) <= 1;
+            bool noFragmentVariants = subPrograms.Count(x => fragTypes.Contains(ProgType(x))) <= 1;
             
             foreach (var basket in basketsInfo)
             {
@@ -204,7 +203,6 @@ namespace USCSandbox.Processor
                 var index = basket.index;
 
                 var subProg = blobManager.GetShaderSubProgram((int)subProgInfo.BlobIndex);
-                File.WriteAllBytes($"dbg_entry_data_{subProgInfo.BlobIndex}.bin", subProg.ProgramData);
 
                 ShaderParams param;
                 if (index != -1)
@@ -218,7 +216,7 @@ namespace USCSandbox.Processor
                 
                 param.CombineCommon(progInfo);
 
-                var programType = subProg.GetProgramType(_engVer);
+                var programType = ProgType(subProg);
                 var graphicApi = _platformId;
 
                 var keywords = subProg.GlobalKeywords.Concat(subProg.LocalKeywords).Order().ToArray();
@@ -581,22 +579,11 @@ namespace USCSandbox.Processor
                     var vertInfo = new SerializedProgramInfo(pass["progVertex"], nameTable);
                     var fragInfo = new SerializedProgramInfo(pass["progFragment"], nameTable);
 
-                    var vertProgInfos = vertInfo.GetForPlatform((int)GetVertexProgramForPlatform(_platformId));
-                    var fragProgInfos = fragInfo.GetForPlatform((int)GetFragmentProgramForPlatform(_platformId));
-                    
-                    // we should hopefully only have one of each type, but just in case...
-                    // todo: cleanup
                     List<ShaderProgramBasket> baskets = [];
-                    for (var i = 0; i < vertProgInfos.Count; i++)
-                    {
-                        baskets.Add(new ShaderProgramBasket(vertInfo, vertProgInfos[i],
-                            vertInfo.ParameterBlobIndices.Count > 0 ? (int)vertInfo.ParameterBlobIndices[i] : -1));
-                    }
-                    for (var i = 0; i < fragProgInfos.Count; i++)
-                    {
-                        baskets.Add(new ShaderProgramBasket(fragInfo, fragProgInfos[i],
-                            fragInfo.ParameterBlobIndices.Count > 0 ? (int)fragInfo.ParameterBlobIndices[i] : -1));
-                    }
+                    foreach (var (info, blob) in vertInfo.GetForTypes(GetVertexProgramsForPlatform(_platformId)))
+                        baskets.Add(new ShaderProgramBasket(vertInfo, info, blob));
+                    foreach (var (info, blob) in fragInfo.GetForTypes(GetFragmentProgramsForPlatform(_platformId)))
+                        baskets.Add(new ShaderProgramBasket(fragInfo, info, blob));
                     if (baskets.Count > 0)
                         WritePassBody(blobManager, baskets, _sb.GetIndent(), passName);
                 }
@@ -869,21 +856,29 @@ namespace USCSandbox.Processor
         }
 
         // todo: move
-        private ShaderGpuProgramType GetVertexProgramForPlatform(GPUPlatform gpuPlatform)
+        // SM5.0 programs decompile like SM4.0 ones (USCShaderConverter accepts both)
+        private ShaderGpuProgramType ProgType(ShaderSubProgram subProg) => subProg.GetProgramType(_engVer) switch
+        {
+            ShaderGpuProgramType.DX11VertexSM50 => ShaderGpuProgramType.DX11VertexSM40,
+            ShaderGpuProgramType.DX11PixelSM50 => ShaderGpuProgramType.DX11PixelSM40,
+            var t => t,
+        };
+
+        private ShaderGpuProgramType[] GetVertexProgramsForPlatform(GPUPlatform gpuPlatform)
         {
             return gpuPlatform switch
             {
-                GPUPlatform.d3d11 => ShaderGpuProgramType.DX11VertexSM40,
-                GPUPlatform.Switch => ShaderGpuProgramType.Console,
+                GPUPlatform.d3d11 => [ShaderGpuProgramType.DX11VertexSM40, ShaderGpuProgramType.DX11VertexSM50],
+                GPUPlatform.Switch => [ShaderGpuProgramType.Console],
             };
         }
 
-        private ShaderGpuProgramType GetFragmentProgramForPlatform(GPUPlatform gpuPlatform)
+        private ShaderGpuProgramType[] GetFragmentProgramsForPlatform(GPUPlatform gpuPlatform)
         {
             return gpuPlatform switch
             {
-                GPUPlatform.d3d11 => ShaderGpuProgramType.DX11PixelSM40,
-                GPUPlatform.Switch => ShaderGpuProgramType.Console,
+                GPUPlatform.d3d11 => [ShaderGpuProgramType.DX11PixelSM40, ShaderGpuProgramType.DX11PixelSM50],
+                GPUPlatform.Switch => [ShaderGpuProgramType.Console],
             };
         }
     }

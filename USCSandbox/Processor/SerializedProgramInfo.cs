@@ -96,10 +96,13 @@ namespace USCSandbox.Processor
             return bindings;
         }
 
-        public List<SerializedSubProgramInfo> GetForPlatform(int gpuProgramType)
+        // Parameter blobs pair with sub-programs by their index in the unfiltered list.
+        public List<(SerializedSubProgramInfo Info, int ParamBlobIndex)> GetForTypes(ShaderGpuProgramType[] types)
         {
             return SubProgramInfos
-                .Where(spi => spi.GpuProgramType == gpuProgramType)
+                .Select((spi, i) => (spi, i))
+                .Where(x => types.Contains((ShaderGpuProgramType)x.spi.GpuProgramType))
+                .Select(x => (x.spi, ParameterBlobIndices.Count > 0 ? (int)ParameterBlobIndices[x.i] : -1))
                 .ToList();
         }
     }
