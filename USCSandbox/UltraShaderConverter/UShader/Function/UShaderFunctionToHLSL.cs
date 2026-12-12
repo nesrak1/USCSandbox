@@ -512,6 +512,15 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
+        // The resource operand carries the channel swizzle (e.g. t4.wy for DXT5nm normals); identity needs none.
+        private static string ResourceSwizzle(USILOperand resource)
+        {
+            int[] m = resource.mask;
+            if (m == null || m.Length == 0 || m.Select((c, i) => c == i).All(x => x))
+                return "";
+            return "." + new string(m.Select(c => "xyzw"[c]).ToArray());
+        }
+
         private void HandleSample(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
@@ -546,6 +555,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 };
             }
             string comment = CommentString(inst);
+            value += ResourceSwizzle(srcOps[1]);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
@@ -591,6 +601,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 };
             }
             string comment = CommentString(inst);
+            value += ResourceSwizzle(srcOps[1]);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
@@ -608,6 +619,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 _ => $"texNDgrad({args})" // unknown real type
             };
             string comment = CommentString(inst);
+            value += ResourceSwizzle(srcOps[1]);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 

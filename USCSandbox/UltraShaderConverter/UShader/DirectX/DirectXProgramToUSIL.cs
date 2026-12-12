@@ -509,8 +509,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             }
             else if (destMask.Length == 1)
             {
-                // with mask size 1, all inputs are also only size 1
-                return new int[] { srcMask[0] };
+                // select_1 sources hold one component; swizzle-mode sources (e.g. t# in sample) are indexed by the dest component
+                return new int[] { srcMask.Length == 4 ? srcMask[destMask[0]] : srcMask[0] };
             }
             else //dest.mask.Length == (2 || 3)
             {
