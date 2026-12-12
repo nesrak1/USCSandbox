@@ -48,7 +48,12 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 { USILInstructionType.Round, new InstHandler(HandleRound) },
                 { USILInstructionType.Truncate, new InstHandler(HandleTruncate) },
                 { USILInstructionType.IntToFloat, new InstHandler(HandleIntToFloat) },
+                { USILInstructionType.UIntToFloat, new InstHandler(HandleIntToFloat) },
                 { USILInstructionType.FloatToInt, new InstHandler(HandleFloatToInt) },
+                { USILInstructionType.FloatToUInt, new InstHandler(HandleFloatToInt) },
+                { USILInstructionType.BitFieldExtract, new InstHandler(HandleBitFieldExtract) },
+                { USILInstructionType.BitFieldInsert, new InstHandler(HandleBitFieldInsert) },
+                { USILInstructionType.Remainder, new InstHandler(HandleRemainder) },
                 { USILInstructionType.Sine, new InstHandler(HandleSine) },
                 { USILInstructionType.Cosine, new InstHandler(HandleCosine) },
                 { USILInstructionType.ShiftLeft, new InstHandler(HandleShiftLeft) },
@@ -60,6 +65,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 { USILInstructionType.SampleComparison, new InstHandler(HandleSample) },
                 { USILInstructionType.SampleComparisonLODZero, new InstHandler(HandleSample) },
                 { USILInstructionType.SampleLOD, new InstHandler(HandleSampleLOD) },
+                { USILInstructionType.SampleLODBias, new InstHandler(HandleSampleLOD) },
                 { USILInstructionType.SampleDerivative, new InstHandler(HandleSampleDerivative) },
                 { USILInstructionType.LoadResource, new InstHandler(HandleLoadResource) },
                 { USILInstructionType.LoadResourceMultisampled, new InstHandler(HandleLoadResource) },
@@ -154,6 +160,10 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                     if (_instructionHandlers.ContainsKey(inst.instructionType))
                     {
                         _instructionHandlers[inst.instructionType](inst);
+                    }
+                    else
+                    {
+                        AppendLine($"// Unprinted {inst.instructionType}");
                     }
                 }
             }
@@ -254,7 +264,10 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleDivide(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = WrapSaturate(inst, $"{srcOps[0]} / {srcOps[1]}");
+            int n = inst.destOperand.GetValueCount();
+            string value = inst.isIntVariant
+                ? $"uint{n}({srcOps[0]}) / uint{n}({srcOps[1]})"
+                : WrapSaturate(inst, $"{srcOps[0]} / {srcOps[1]}");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -413,9 +426,58 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleFloatToInt(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"asint({srcOps[0]})";
+            // Registers hold values here, not bits: the conversion truncates.
+            string value = $"trunc({srcOps[0]})";
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        private void HandleRemainder(USILInstruction inst)
+        {
+            List<USILOperand> srcOps = inst.srcOperands;
+            int n = inst.destOperand.GetValueCount();
+            string value = $"uint{n}({srcOps[0]}) % uint{n}({srcOps[1]})";
+            string comment = CommentString(inst);
+            AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        private void HandleBitFieldExtract(USILInstruction inst)
+        {
+            List<USILOperand> srcOps = inst.srcOperands; // width, offset, src
+            int n = inst.destOperand.GetValueCount();
+            string value = $"(uint{n}({srcOps[2]}) >> uint{n}({srcOps[1]})) & {FieldMask(srcOps[0], null, n)}";
+            string comment = CommentString(inst);
+            AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        private void HandleBitFieldInsert(USILInstruction inst)
+        {
+            List<USILOperand> srcOps = inst.srcOperands; // width, offset, insert, base
+            int n = inst.destOperand.GetValueCount();
+            string mask = FieldMask(srcOps[0], srcOps[1], n);
+            string value = $"((uint{n}({srcOps[2]}) << uint{n}({srcOps[1]})) & {mask}) | (uint{n}({srcOps[3]}) & ~{mask})";
+            string comment = CommentString(inst);
+            AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        // The mask of a bit field of width bits, shifted to offset when given: a literal when both are immediates.
+        private static string FieldMask(USILOperand width, USILOperand? offset, int n)
+        {
+            bool immediate = width.operandType == USILOperandType.ImmediateInt
+                && (offset == null || offset.operandType == USILOperandType.ImmediateInt);
+            if (!immediate)
+            {
+                string bits = $"((1u << uint{n}({width})) - 1u)";
+                return offset == null ? bits : $"({bits} << uint{n}({offset}))";
+            }
+            uint[] masks = new uint[width.immValueInt.Length];
+            for (int i = 0; i < masks.Length; i++)
+            {
+                int w = width.immValueInt[i] & 31;
+                int o = offset == null ? 0 : offset.immValueInt[i] & 31;
+                masks[i] = (uint)((((1L << w) - 1) << o) & 0xffffffffL);
+            }
+            return masks.Length == 1 ? $"{masks[0]}u" : $"uint{masks.Length}({string.Join(", ", masks.Select(m => $"{m}u"))})";
         }
 
         private void HandleSine(USILInstruction inst)
@@ -559,9 +621,12 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
+        // Also prints SampleLODBias, whose fourth operand is the bias.
         private void HandleSampleLOD(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
+            string kind = inst.instructionType == USILInstructionType.SampleLODBias ? "bias" : "lod";
+            string kindMacro = kind.ToUpperInvariant();
             USILOperand textureOperand = srcOps[2];
             bool samplerType = srcOps[4].immValueInt[0] == 1;
             string args;
@@ -579,12 +644,12 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             {
                 value = textureOperand.operandType switch
                 {
-                    USILOperandType.Sampler2D => $"tex2Dlod({args})",
-                    USILOperandType.Sampler3D => $"tex3Dlod({args})",
-                    USILOperandType.SamplerCube => $"texCUBElod({args})",
-                    USILOperandType.Sampler2DArray => $"UNITY_SAMPLE_TEX2DARRAY_LOD({args})",
-                    USILOperandType.SamplerCubeArray => $"UNITY_SAMPLE_TEXCUBEARRAY_LOD({args})",
-                    _ => $"texNDlod({args})" // unknown real type
+                    USILOperandType.Sampler2D => $"tex2D{kind}({args})",
+                    USILOperandType.Sampler3D => $"tex3D{kind}({args})",
+                    USILOperandType.SamplerCube => $"texCUBE{kind}({args})",
+                    USILOperandType.Sampler2DArray => $"UNITY_SAMPLE_TEX2DARRAY_{kindMacro}({args})",
+                    USILOperandType.SamplerCubeArray => $"UNITY_SAMPLE_TEXCUBEARRAY_{kindMacro}({args})",
+                    _ => $"texND{kind}({args})" // unknown real type
                 };
             }
             else

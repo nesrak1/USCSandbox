@@ -38,7 +38,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 { Opcode.imul, new InstHandler(HandleIMul) },
                 { Opcode.umul, new InstHandler(HandleIMul) },
                 { Opcode.div, new InstHandler(HandleDiv) },
-                { Opcode.udiv, new InstHandler(HandleDiv) },
+                { Opcode.udiv, new InstHandler(HandleUDiv) },
                 { Opcode.mad, new InstHandler(HandleMad) },
                 { Opcode.imad, new InstHandler(HandleMad) },
                 { Opcode.and, new InstHandler(HandleAnd) },
@@ -69,6 +69,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 { Opcode.sincos, new InstHandler(HandleSincos) },
                 { Opcode.ishl, new InstHandler(HandleIShl) },
                 { Opcode.ishr, new InstHandler(HandleIShr) },
+                { Opcode.ubfe, new InstHandler(HandleUbfe) },
+                { Opcode.bfi, new InstHandler(HandleBfi) },
                 { Opcode.ushr, new InstHandler(HandleIShr) },
                 { Opcode.dp2, new InstHandler(HandleDp2) },
                 { Opcode.dp3, new InstHandler(HandleDp3) },
@@ -1318,6 +1320,94 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             usilInst.isIntVariant = true;
 
             Instructions.Add(usilInst);
+        }
+
+        // ubfe dest, width, offset, src: per component, the field of width bits at offset of src.
+        private void HandleUbfe(SHDRInstruction inst)
+        {
+            SHDRInstructionOperand dest = inst.operands[0];
+            List<USILOperand> srcs = new List<USILOperand>();
+            for (int i = 1; i < 4; i++)
+            {
+                USILOperand usilSrc = new USILOperand();
+                FillUSILOperand(inst.operands[i], usilSrc, MapMask(dest.swizzle, inst.operands[i].swizzle), true);
+                srcs.Add(usilSrc);
+            }
+            USILOperand usilDest = new USILOperand();
+            FillUSILOperand(dest, usilDest, dest.swizzle, true);
+
+            Instructions.Add(new USILInstruction
+            {
+                instructionType = USILInstructionType.BitFieldExtract,
+                destOperand = usilDest,
+                srcOperands = srcs, // width, offset, src
+                isIntVariant = true,
+                isIntUnsigned = true
+            });
+        }
+
+        // bfi dest, width, offset, insert, base: per component, base with the field of width bits at offset replaced by
+        // the low bits of insert.
+        private void HandleBfi(SHDRInstruction inst)
+        {
+            SHDRInstructionOperand dest = inst.operands[0];
+            List<USILOperand> srcs = new List<USILOperand>();
+            for (int i = 1; i < 5; i++)
+            {
+                USILOperand usilSrc = new USILOperand();
+                FillUSILOperand(inst.operands[i], usilSrc, MapMask(dest.swizzle, inst.operands[i].swizzle), true);
+                srcs.Add(usilSrc);
+            }
+            USILOperand usilDest = new USILOperand();
+            FillUSILOperand(dest, usilDest, dest.swizzle, true);
+
+            Instructions.Add(new USILInstruction
+            {
+                instructionType = USILInstructionType.BitFieldInsert,
+                destOperand = usilDest,
+                srcOperands = srcs, // width, offset, insert, base
+                isIntVariant = true,
+                isIntUnsigned = true
+            });
+        }
+
+        // udiv quotient, remainder, src0, src1: either result may be Null. The remainder goes first unless it overwrites a
+        // source, as the compiler often writes the quotient over src0.
+        private void HandleUDiv(SHDRInstruction inst)
+        {
+            SHDRInstructionOperand src0 = inst.operands[2];
+            SHDRInstructionOperand src1 = inst.operands[3];
+            bool remainderFirst = !Overlaps(inst.operands[1], src0) && !Overlaps(inst.operands[1], src1);
+            foreach (int d in remainderFirst ? new[] { 1, 0 } : new[] { 0, 1 })
+            {
+                SHDRInstructionOperand dest = inst.operands[d];
+                if (dest.operand == Operand.Null)
+                {
+                    continue;
+                }
+
+                USILOperand usilDest = new USILOperand();
+                USILOperand usilSrc0 = new USILOperand();
+                USILOperand usilSrc1 = new USILOperand();
+                FillUSILOperand(dest, usilDest, dest.swizzle, true);
+                FillUSILOperand(src0, usilSrc0, MapMask(dest.swizzle, src0.swizzle), true);
+                FillUSILOperand(src1, usilSrc1, MapMask(dest.swizzle, src1.swizzle), true);
+
+                Instructions.Add(new USILInstruction
+                {
+                    instructionType = d == 0 ? USILInstructionType.Divide : USILInstructionType.Remainder,
+                    destOperand = usilDest,
+                    srcOperands = new List<USILOperand> { usilSrc0, usilSrc1 },
+                    isIntVariant = true,
+                    isIntUnsigned = true
+                });
+            }
+        }
+
+        private static bool Overlaps(SHDRInstructionOperand dest, SHDRInstructionOperand src)
+        {
+            return dest.operand == Operand.Temp && src.operand == Operand.Temp
+                && dest.arraySizes.Length > 0 && src.arraySizes.Length > 0 && dest.arraySizes[0] == src.arraySizes[0];
         }
 
         private void HandleDp2(SHDRInstruction inst)

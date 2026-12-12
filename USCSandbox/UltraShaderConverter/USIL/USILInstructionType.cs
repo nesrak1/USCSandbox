@@ -18,6 +18,9 @@
 
         ShiftLeft, //dx: ishl
         ShiftRight, //dx: ishr
+        BitFieldExtract, //dx: ubfe
+        BitFieldInsert, //dx: bfi
+        Remainder, //dx: udiv (second result)
 
         Floor, //dx: round_ni
         Ceiling, //dx: round_pi
