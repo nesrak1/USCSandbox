@@ -9,6 +9,7 @@ namespace USCSandbox.Processor
         public List<TextureParameter> CommonTextureParameters;
         public List<ConstantBuffer> CommonCBuffers;
         public List<BufferBinding> CommonCBBindings;
+        public List<BufferBinding> CommonBufferParams;
 
         public SerializedProgramInfo(AssetTypeValueField field, Dictionary<int, string> nameTable)
         {
@@ -54,12 +55,14 @@ namespace USCSandbox.Processor
                 CommonTextureParameters = GetCommonTextureParams(commonParams["m_TextureParams.Array"], nameTable);
                 CommonCBuffers = GetCommonCBuffers(commonParams["m_ConstantBuffers.Array"], nameTable);
                 CommonCBBindings = GetCommonCBBindings(commonParams["m_ConstantBufferBindings.Array"], nameTable);
+                CommonBufferParams = GetCommonCBBindings(commonParams["m_BufferParams.Array"], nameTable);
             }
             else
             {
                 CommonTextureParameters = new List<TextureParameter>();
                 CommonCBuffers = new List<ConstantBuffer>();
                 CommonCBBindings = new List<BufferBinding>();
+                CommonBufferParams = new List<BufferBinding>();
             }
         }
 

@@ -697,14 +697,20 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
+        // A buffer of single dwords reads as name[index]; others as the dwords from the byte offset of the element, picked
+        // by the swizzle. The element type is not recorded, so values print untyped.
         private void HandleLoadResourceStructured(USILInstruction inst)
         {
-            // todo (won't work because struct doesn't exist)
-            // DXDecompiler: ((float4[arraySize])_Buffer.Load(srcAddress))[srcByteOffset / 16];
-            // 3DMigoto: _Buffer[srcAddress].val[srcByteOffset/4]; (with /4 literally part of the output lmao)
-            // yo idk
-            List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"((float4[1]){srcOps[2]}.Load({srcOps[0]}))[{srcOps[1].immValueInt[0] / 16}]";
+            List<USILOperand> srcOps = inst.srcOperands; // index, byte offset, buffer, stride
+            USILOperand buffer = srcOps[2];
+            int stride = srcOps[3].immValueInt[0];
+            string name = buffer.metadataNameAssigned ? buffer.metadataName : $"rsc{buffer.registerIndex}";
+            bool singleDword = stride == 4 && srcOps[1].operandType == USILOperandType.ImmediateInt
+                && srcOps[1].immValueInt[0] == 0 && buffer.mask.All(c => c == 0);
+            string swizzle = string.Concat(buffer.mask.Select(c => "xyzw"[c]));
+            string value = singleDword
+                ? $"{name}[{srcOps[0]}]"
+                : $"{name}.Load4({srcOps[0]} * {stride} + {srcOps[1]}).{swizzle}";
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }

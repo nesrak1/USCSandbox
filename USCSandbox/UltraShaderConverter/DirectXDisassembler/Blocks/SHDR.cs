@@ -541,6 +541,8 @@
         public int tgsmStride;
         public int tgsmCount;
 
+        public int structuredStride; // dcl_resource_structured
+
         public SHDRInstructionOperand[] operands = Array.Empty<SHDRInstructionOperand>();
 
         private static readonly string[] nameTokens =
@@ -587,6 +589,15 @@
                     {
                         new SHDRInstructionOperand(reader)
                     };
+                    break;
+                }
+                case Opcode.dcl_resource_structured:
+                {
+                    operands = new SHDRInstructionOperand[1]
+                    {
+                        new SHDRInstructionOperand(reader)
+                    };
+                    structuredStride = reader.ReadInt32();
                     break;
                 }
                 case Opcode.dcl_indexrange:

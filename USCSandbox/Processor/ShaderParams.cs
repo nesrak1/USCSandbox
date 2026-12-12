@@ -89,6 +89,7 @@ namespace USCSandbox.Processor
             ConstBindings.AddRange(commonConstBindings);
 
             TextureParameters.AddRange(progInfo.CommonTextureParameters);
+            Buffers.AddRange(progInfo.CommonBufferParams);
         }
     }
 }

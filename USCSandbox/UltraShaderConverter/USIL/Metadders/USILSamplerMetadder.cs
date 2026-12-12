@@ -68,7 +68,14 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.USIL.Metadders
 
                         if (texParam == null)
                         {
-                            Logger.Warning($"Could not find texture parameter for resource {operand}");
+                            BufferBinding? bufParam = shaderParams.Buffers.FirstOrDefault(p => p.Index == operand.registerIndex);
+                            if (bufParam == null)
+                            {
+                                Logger.Warning($"Could not find texture or buffer parameter for resource {operand}");
+                                continue;
+                            }
+                            operand.metadataName = bufParam.Name;
+                            operand.metadataNameAssigned = true;
                             continue;
                         }
 

@@ -435,6 +435,14 @@ namespace USCSandbox.Processor
                     declaredCBufs.Add(name);
                 }
             }
+            foreach (BufferBinding buffer in shaderParams.Buffers)
+            {
+                if (declaredCBufs.Add(buffer.Name))
+                {
+                    sb.Append(new string(' ', depth * 4));
+                    sb.AppendLine($"StructuredBuffer {buffer.Name}; // {buffer.Index}, element type not recorded");
+                }
+            }
             return sb.ToString();
         }
 

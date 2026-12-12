@@ -22,6 +22,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
 
         private Dictionary<int, ResourceDimension> _resourceToDimension;
 
+        private Dictionary<int, int> _resourceToStride; // structured buffer register -> element bytes
+
         public DirectXProgramToUSIL(DirectXCompiledShader dxShader)
         {
             _dxShader = dxShader;
@@ -120,10 +122,12 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 ////dec
                 { Opcode.dcl_temps, new InstHandler(HandleTemps) },
                 { Opcode.dcl_resource, new InstHandler(HandleResource) },
+                { Opcode.dcl_resource_structured, new InstHandler(HandleResourceStructured) },
                 { Opcode.customdata, new InstHandler(HandleCustomData) }
             };
 
             _resourceToDimension = new Dictionary<int, ResourceDimension>();
+            _resourceToStride = new Dictionary<int, int>();
         }
 
         public void Convert()
@@ -1735,7 +1739,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             FillUSILOperand(dest, usilDest, dest.swizzle, false);
             FillUSILOperand(srcAddress, usilSrcAddress, srcAddress.swizzle, true);
             FillUSILOperand(srcByteOffset, usilSrcByteOffset, srcByteOffset.swizzle, true);
-            FillUSILOperand(src0, usilSrc0, src0.swizzle, false);
+            // The buffer's swizzle picks, per destination component, a dword from the byte offset on.
+            FillUSILOperand(src0, usilSrc0, MapMask(dest.swizzle, src0.swizzle), false);
 
             usilInst.instructionType = USILInstructionType.LoadResourceStructured;
 
@@ -1744,7 +1749,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             {
                 usilSrcAddress,
                 usilSrcByteOffset,
-                usilSrc0
+                usilSrc0,
+                new USILOperand(_resourceToStride.GetValueOrDefault(src0.arraySizes[0]))
             };
 
             Instructions.Add(usilInst);
@@ -2267,6 +2273,11 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             ResourceDimension dimension = inst.declData.resourceDimension;
             int regIndex = inst.declData.operands[0].arraySizes[0]; // todo: not always tX
             _resourceToDimension[regIndex] = dimension;
+        }
+
+        private void HandleResourceStructured(SHDRInstruction inst)
+        {
+            _resourceToStride[inst.declData.operands[0].arraySizes[0]] = inst.declData.structuredStride;
         }
 
         private void HandleCustomData(SHDRInstruction inst)
