@@ -354,7 +354,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleLogarithm2(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"log({srcOps[0]})";
+            string value = $"log2({srcOps[0]})";
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -549,7 +549,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             }
             else
             {
-                op0Text = $"int{op0IntSize}({srcOp0})";
+                // ushr shifts in zeros, ishr the sign bit.
+                op0Text = $"{(inst.isIntUnsigned ? "uint" : "int")}{op0IntSize}({srcOp0})";
             }
 
             if (srcOp1.operandType == USILOperandType.ImmediateInt)

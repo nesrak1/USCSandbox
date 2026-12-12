@@ -1322,6 +1322,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 usilSrc1
             };
             usilInst.isIntVariant = true;
+            usilInst.isIntUnsigned = inst.opcode == Opcode.ushr;
 
             Instructions.Add(usilInst);
         }
