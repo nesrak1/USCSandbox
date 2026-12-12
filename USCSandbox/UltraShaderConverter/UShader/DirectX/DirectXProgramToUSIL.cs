@@ -131,6 +131,9 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             ConvertOutputs();
         }
 
+        // Set by --disasm: precede each instruction's HLSL with its disassembly as a comment.
+        public static bool EmitDisassembly;
+
         private void ConvertInstructions()
         {
             SHDR shdr = _dxShader.Shdr;
@@ -141,6 +144,20 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             for (int i = 0; i < instructions.Count; i++)
             {
                 SHDRInstruction inst = instructions[i];
+                if (EmitDisassembly && !SHDRInstruction.IsDeclaration(inst.opcode))
+                {
+                    int ignoreDisasm = 0;
+                    Instructions.Add(new USILInstruction
+                    {
+                        instructionType = USILInstructionType.Comment,
+                        destOperand = new USILOperand
+                        {
+                            comment = DirectXDisassemblyHelper.DisassembleInstruction(inst, ref ignoreDisasm),
+                            operandType = USILOperandType.Comment
+                        },
+                        srcOperands = new List<USILOperand>()
+                    });
+                }
                 if (_instructionHandlers.ContainsKey(inst.opcode))
                 {
                     _instructionHandlers[inst.opcode](inst);
