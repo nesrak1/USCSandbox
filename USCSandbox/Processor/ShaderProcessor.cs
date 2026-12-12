@@ -674,71 +674,88 @@ namespace USCSandbox.Processor
             {
                 _sb.AppendLine("ZClip On");
             }
-            if (zTest != ZTest.None && zTest != ZTest.LEqual)
+            bool B(string path) => BoundName(state[path]) != null;
+            string V(string path, object value) => BoundName(state[path]) ?? value.ToString();
+            bool StencilOpBound(string ops) => B($"{ops}.pass") || B($"{ops}.fail") || B($"{ops}.zFail") || B($"{ops}.comp");
+
+            if (B("zTest"))
+            {
+                _sb.AppendLine($"ZTest {V("zTest", zTest)}");
+            }
+            else if (zTest == ZTest.None)
+            {
+                _sb.AppendLine("ZTest Off"); // stored as 0
+            }
+            else if (zTest != ZTest.LEqual)
             {
                 _sb.AppendLine($"ZTest {zTest}");
             }
-            if (zWrite != ZWrite.On)
+            if (B("zWrite") || zWrite != ZWrite.On)
             {
-                _sb.AppendLine($"ZWrite {zWrite}");
+                _sb.AppendLine($"ZWrite {V("zWrite", zWrite)}");
             }
-            if (culling != CullMode.Back)
+            if (B("culling") || culling != CullMode.Back)
             {
-                _sb.AppendLine($"Cull {culling}");
+                _sb.AppendLine($"Cull {V("culling", culling)}");
             }
-            if (offsetFactor != 0f || offsetUnits != 0f)
+            if (B("offsetFactor") || B("offsetUnits") || offsetFactor != 0f || offsetUnits != 0f)
             {
-                _sb.AppendLine($"Offset {offsetFactor}, {offsetUnits}");
+                _sb.AppendLine($"Offset {V("offsetFactor", offsetFactor)}, {V("offsetUnits", offsetUnits)}");
             }
-            
+
             if (stencilRef != 0.0 || stencilReadMask != 255.0 || stencilWriteMask != 255.0
+                || B("stencilRef") || B("stencilReadMask") || B("stencilWriteMask")
+                || StencilOpBound("stencilOp") || StencilOpBound("stencilOpFront") || StencilOpBound("stencilOpBack")
                 || !(stencilOpPass == StencilOp.Keep && stencilOpFail == StencilOp.Keep && stencilOpZfail == StencilOp.Keep && stencilOpComp == StencilComp.Always)
                 || !(stencilOpFrontPass == StencilOp.Keep && stencilOpFrontFail == StencilOp.Keep && stencilOpFrontZfail == StencilOp.Keep && stencilOpFrontComp == StencilComp.Always)
                 || !(stencilOpBackPass == StencilOp.Keep && stencilOpBackFail == StencilOp.Keep && stencilOpBackZfail == StencilOp.Keep && stencilOpBackComp == StencilComp.Always))
 			{
 				_sb.AppendLine("Stencil {");
                 _sb.Indent();
-				if (stencilRef != 0.0)
+				if (B("stencilRef") || stencilRef != 0.0)
 				{
-                    _sb.AppendLine($"Ref {stencilRef}");
+                    _sb.AppendLine($"Ref {V("stencilRef", stencilRef)}");
 				}
-				if (stencilReadMask != 255.0)
+				if (B("stencilReadMask") || stencilReadMask != 255.0)
 				{
-                    _sb.AppendLine($"ReadMask {stencilReadMask}");
+                    _sb.AppendLine($"ReadMask {V("stencilReadMask", stencilReadMask)}");
 				}
-				if (stencilWriteMask != 255.0)
+				if (B("stencilWriteMask") || stencilWriteMask != 255.0)
 				{
-                    _sb.AppendLine($"WriteMask {stencilWriteMask}");
+                    _sb.AppendLine($"WriteMask {V("stencilWriteMask", stencilWriteMask)}");
 				}
-				if (stencilOpPass != StencilOp.Keep
+				if (StencilOpBound("stencilOp")
+                    || stencilOpPass != StencilOp.Keep
                     || stencilOpFail != StencilOp.Keep
                     || stencilOpZfail != StencilOp.Keep
                     || (stencilOpComp != StencilComp.Always && stencilOpComp != StencilComp.Disabled))
 				{
-                    _sb.AppendLine($"Comp {stencilOpComp}");
-                    _sb.AppendLine($"Pass {stencilOpPass}");
-                    _sb.AppendLine($"Fail {stencilOpFail}");
-                    _sb.AppendLine($"ZFail {stencilOpZfail}");
+                    _sb.AppendLine($"Comp {V("stencilOp.comp", stencilOpComp)}");
+                    _sb.AppendLine($"Pass {V("stencilOp.pass", stencilOpPass)}");
+                    _sb.AppendLine($"Fail {V("stencilOp.fail", stencilOpFail)}");
+                    _sb.AppendLine($"ZFail {V("stencilOp.zFail", stencilOpZfail)}");
 				}
-				if (stencilOpFrontPass != StencilOp.Keep
+				if (StencilOpBound("stencilOpFront")
+                    || stencilOpFrontPass != StencilOp.Keep
                     || stencilOpFrontFail != StencilOp.Keep
                     || stencilOpFrontZfail != StencilOp.Keep
                     || (stencilOpFrontComp != StencilComp.Always && stencilOpFrontComp != StencilComp.Disabled))
 				{
-                    _sb.AppendLine($"CompFront {stencilOpFrontComp}");
-                    _sb.AppendLine($"PassFront {stencilOpFrontPass}");
-                    _sb.AppendLine($"FailFront {stencilOpFrontFail}");
-                    _sb.AppendLine($"ZFailFront {stencilOpFrontZfail}");
+                    _sb.AppendLine($"CompFront {V("stencilOpFront.comp", stencilOpFrontComp)}");
+                    _sb.AppendLine($"PassFront {V("stencilOpFront.pass", stencilOpFrontPass)}");
+                    _sb.AppendLine($"FailFront {V("stencilOpFront.fail", stencilOpFrontFail)}");
+                    _sb.AppendLine($"ZFailFront {V("stencilOpFront.zFail", stencilOpFrontZfail)}");
 				}
-				if (stencilOpBackPass != StencilOp.Keep
+				if (StencilOpBound("stencilOpBack")
+                    || stencilOpBackPass != StencilOp.Keep
                     || stencilOpBackFail != StencilOp.Keep
                     || stencilOpBackZfail != StencilOp.Keep
                     || (stencilOpBackComp != StencilComp.Always && stencilOpBackComp != StencilComp.Disabled))
 				{
-                    _sb.AppendLine($"CompBack {stencilOpBackComp}");
-                    _sb.AppendLine($"PassBack {stencilOpBackPass}");
-                    _sb.AppendLine($"FailBack {stencilOpBackFail}");
-                    _sb.AppendLine($"ZFailBack {stencilOpBackZfail}");
+                    _sb.AppendLine($"CompBack {V("stencilOpBack.comp", stencilOpBackComp)}");
+                    _sb.AppendLine($"PassBack {V("stencilOpBack.pass", stencilOpBackPass)}");
+                    _sb.AppendLine($"FailBack {V("stencilOpBack.fail", stencilOpBackFail)}");
+                    _sb.AppendLine($"ZFailBack {V("stencilOpBack.zFail", stencilOpBackZfail)}");
 				}
 				_sb.Unindent();
 				_sb.AppendLine("}");
@@ -794,6 +811,10 @@ namespace USCSandbox.Processor
             }
         }
 
+        // A state value bound to a material property, as "[_Prop]"; its stored value is then 0. Null when not bound.
+        private static string BoundName(AssetTypeValueField value) =>
+            value["name"].AsString is { Length: > 0 } n && n != "<noninit>" ? $"[{n}]" : null;
+
         private void WritePassRtBlend(AssetTypeValueField rtBlend, int index)
         {
             var srcBlend = (BlendMode)(int)rtBlend["srcBlend.val"].AsFloat;
@@ -804,7 +825,11 @@ namespace USCSandbox.Processor
             var blendOpAlpha = (BlendOp)(int)rtBlend["blendOpAlpha.val"].AsFloat;
             var colMask = (ColorWriteMask)(int)rtBlend["colMask.val"].AsFloat;
 
-            if (srcBlend != BlendMode.One || destBlend != BlendMode.Zero || srcBlendAlpha != BlendMode.One || destBlendAlpha != BlendMode.Zero)
+            bool B(string path) => BoundName(rtBlend[path]) != null;
+            string V(string path, object value) => BoundName(rtBlend[path]) ?? value.ToString();
+            var alphaBlend = B("srcBlendAlpha") || B("destBlendAlpha") || srcBlendAlpha != BlendMode.One || destBlendAlpha != BlendMode.Zero;
+
+            if (B("srcBlend") || B("destBlend") || alphaBlend || srcBlend != BlendMode.One || destBlend != BlendMode.Zero)
             {
                 _sb.Append("");
                 _sb.AppendNoIndent("Blend ");
@@ -812,15 +837,15 @@ namespace USCSandbox.Processor
                 {
                     _sb.AppendNoIndent($"{index} ");
                 }
-                _sb.AppendNoIndent($"{srcBlend} {destBlend}");
-                if (srcBlendAlpha != BlendMode.One || destBlendAlpha != BlendMode.Zero)
+                _sb.AppendNoIndent($"{V("srcBlend", srcBlend)} {V("destBlend", destBlend)}");
+                if (alphaBlend)
                 {
-                    _sb.AppendNoIndent($", {srcBlendAlpha} {destBlendAlpha}");
+                    _sb.AppendNoIndent($", {V("srcBlendAlpha", srcBlendAlpha)} {V("destBlendAlpha", destBlendAlpha)}");
                 }
                 _sb.AppendNoIndent("\n");
             }
 
-            if (blendOp != BlendOp.Add || blendOpAlpha != BlendOp.Add)
+            if (B("blendOp") || B("blendOpAlpha") || blendOp != BlendOp.Add || blendOpAlpha != BlendOp.Add)
             {
                 _sb.Append("");
                 _sb.AppendNoIndent("BlendOp ");
@@ -828,15 +853,19 @@ namespace USCSandbox.Processor
                 {
                     _sb.AppendNoIndent($"{index} ");
                 }
-                _sb.AppendNoIndent($"{blendOp}");
-                if (blendOpAlpha != BlendOp.Add)
+                _sb.AppendNoIndent($"{V("blendOp", blendOp)}");
+                if (B("blendOpAlpha") || blendOpAlpha != BlendOp.Add)
                 {
-                    _sb.AppendNoIndent($", {blendOpAlpha}");
+                    _sb.AppendNoIndent($", {V("blendOpAlpha", blendOpAlpha)}");
                 }
                 _sb.AppendNoIndent("\n");
             }
 
-            if (colMask != ColorWriteMask.All)
+            if (B("colMask"))
+            {
+                _sb.AppendLine($"ColorMask {V("colMask", colMask)}{(index != -1 ? $" {index}" : "")}");
+            }
+            else if (colMask != ColorWriteMask.All)
             {
                 _sb.Append("");
                 _sb.AppendNoIndent("ColorMask ");
