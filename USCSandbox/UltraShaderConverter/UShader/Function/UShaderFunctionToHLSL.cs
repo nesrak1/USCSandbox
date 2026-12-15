@@ -322,7 +322,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleMinimum(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"min({srcOps[0]}, {srcOps[1]})";
+            string value = WrapSaturate(inst, $"min({srcOps[0]}, {srcOps[1]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -330,7 +330,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleMaximum(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"max({srcOps[0]}, {srcOps[1]})";
+            string value = WrapSaturate(inst, $"max({srcOps[0]}, {srcOps[1]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -338,7 +338,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleSquareRoot(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"sqrt({srcOps[0]})";
+            string value = WrapSaturate(inst, $"sqrt({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -346,7 +346,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleSquareRootReciprocal(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"rsqrt({srcOps[0]})";
+            string value = WrapSaturate(inst, $"rsqrt({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -354,7 +354,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleLogarithm2(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"log2({srcOps[0]})";
+            string value = WrapSaturate(inst, $"log2({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -362,7 +362,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleToThePower(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"pow({srcOps[0]}, {srcOps[1]})";
+            string value = WrapSaturate(inst, $"pow({srcOps[0]}, {srcOps[1]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -370,7 +370,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleReciprocal(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"rcp({srcOps[0]})";
+            string value = WrapSaturate(inst, $"rcp({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -378,7 +378,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleFractional(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"frac({srcOps[0]})";
+            string value = WrapSaturate(inst, $"frac({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -386,7 +386,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleFloor(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"floor({srcOps[0]})";
+            string value = WrapSaturate(inst, $"floor({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -394,7 +394,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleCeiling(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"ceil({srcOps[0]})";
+            string value = WrapSaturate(inst, $"ceil({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -402,7 +402,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleRound(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"round({srcOps[0]})";
+            string value = WrapSaturate(inst, $"round({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -410,7 +410,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleTruncate(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"trunc({srcOps[0]})";
+            string value = WrapSaturate(inst, $"trunc({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -483,7 +483,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleSine(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"sin({srcOps[0]})";
+            string value = WrapSaturate(inst, $"sin({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -491,7 +491,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleCosine(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"cos({srcOps[0]})";
+            string value = WrapSaturate(inst, $"cos({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -618,7 +618,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 };
             }
             string comment = CommentString(inst);
-            value += ResourceSwizzle(srcOps[1]);
+            value = WrapSaturate(inst, value + ResourceSwizzle(srcOps[1]));
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
@@ -667,7 +667,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 };
             }
             string comment = CommentString(inst);
-            value += ResourceSwizzle(srcOps[1]);
+            value = WrapSaturate(inst, value + ResourceSwizzle(srcOps[1]));
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
@@ -685,7 +685,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 _ => $"texNDgrad({args})" // unknown real type
             };
             string comment = CommentString(inst);
-            value += ResourceSwizzle(srcOps[1]);
+            value = WrapSaturate(inst, value + ResourceSwizzle(srcOps[1]));
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
@@ -802,7 +802,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 USILInstructionType.DerivativeRenderTargetYFine => "ddy_fine",
                 _ => "dd?"
             };
-            string value = $"{fun}({srcOps[0]})";
+            string value = WrapSaturate(inst, $"{fun}({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }

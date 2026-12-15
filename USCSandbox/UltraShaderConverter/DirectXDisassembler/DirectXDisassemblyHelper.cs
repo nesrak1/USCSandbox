@@ -17,6 +17,10 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.DirectXDisasse
             }
 
             string line = ifPadding + inst.opcode.ToString();
+            if (inst.saturated && !SHDRInstruction.IsDeclaration(inst.opcode))
+            {
+                line += "_sat";
+            }
             bool firstOp = true;
             foreach (SHDRInstructionOperand op in inst.operands)
             {

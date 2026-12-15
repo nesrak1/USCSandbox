@@ -235,7 +235,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.USIL
                         {
                             // todo: check if number can't possibly be expressed as float and write in hex.
                             // todo: float precision isn't correct atm. add precision check somewhere.
-                            body = $"{immValueFloat[0].ToString("0.0#######", CultureInfo.InvariantCulture)}";
+                            body = FormatFloat(immValueFloat[0]);
                         }
                         else
                         {
@@ -245,11 +245,11 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.USIL
                             {
                                 if (i != immValueFloat.Length - 1)
                                 {
-                                    body += $"{immValueFloat[i].ToString("0.0#######", CultureInfo.InvariantCulture)}, ";
+                                    body += $"{FormatFloat(immValueFloat[i])}, ";
                                 }
                                 else
                                 {
-                                    body += $"{immValueFloat[i].ToString("0.0#######", CultureInfo.InvariantCulture)}";
+                                    body += FormatFloat(immValueFloat[i]);
                                 }
                             }
                             body += ")";
@@ -344,6 +344,13 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.USIL
             }
 
             return $"{prefix}{body}{suffix}";
+        }
+
+        // The shortest text that parses back to the same float ("R"), with a decimal point so it stays a float literal.
+        private static string FormatFloat(float value)
+        {
+            string text = value.ToString("R", CultureInfo.InvariantCulture);
+            return text.IndexOfAny(new[] { '.', 'E', 'N', 'I' }) < 0 ? text + ".0" : text;
         }
 
         public static string GetTypeShortForm(USILOperandType operandType)

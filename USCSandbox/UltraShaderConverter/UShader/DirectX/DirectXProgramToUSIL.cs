@@ -166,7 +166,16 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 }
                 if (_instructionHandlers.ContainsKey(inst.opcode))
                 {
+                    int first = Instructions.Count;
                     _instructionHandlers[inst.opcode](inst);
+                    // The handlers set it by hand on some opcodes only; the flag belongs to whatever the instruction produced.
+                    for (int k = first; k < Instructions.Count; k++)
+                    {
+                        if (inst.saturated && Instructions[k].instructionType != USILInstructionType.Comment && !Instructions[k].isIntVariant)
+                        {
+                            Instructions[k].saturate = true;
+                        }
+                    }
                 }
                 else if (!SHDRInstruction.IsDeclaration(inst.opcode))
                 {
