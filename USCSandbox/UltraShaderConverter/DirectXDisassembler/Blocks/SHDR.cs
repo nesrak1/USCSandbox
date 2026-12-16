@@ -49,6 +49,7 @@
         public SHDRDeclData? declData;
         public List<SHDRInstructionOperand> operands;
         public SHDR shader;
+        public uint[] tokens = Array.Empty<uint>(); // the instruction's raw dwords, opcode token first
         public SHDRInstruction(BinaryReader reader, SHDR shader)
         {
             this.shader = shader;
@@ -124,6 +125,15 @@
             {
                 reader.BaseStream.Position = endPos;
             }
+
+            long finalPos = reader.BaseStream.Position;
+            reader.BaseStream.Position = startPos;
+            tokens = new uint[(finalPos - startPos) / 4];
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                tokens[i] = reader.ReadUInt32();
+            }
+            reader.BaseStream.Position = finalPos;
         }
         //DeocdeInstruction
         public static int GetOperandCount(Opcode opcode)
@@ -397,6 +407,7 @@
         public int[] swizzle = Array.Empty<int>();
         public int[]? indexes;
         public double[] immValues;
+        public uint[] immBits = Array.Empty<uint>(); // Immediate32 components as stored
         public int[] arraySizes;
         public SHDRInstructionOperand[] subOperands;
         public int registerNumber;
@@ -471,9 +482,11 @@
             immValues = new double[components];
             if (operand == Operand.Immediate32)
             {
+                immBits = new uint[components];
                 for (int i = 0; i < components; i++)
                 {
-                    immValues[i] = reader.ReadSingle();
+                    immBits[i] = reader.ReadUInt32();
+                    immValues[i] = BitConverter.ToSingle(BitConverter.GetBytes(immBits[i]), 0);
                 }
             }
             else if (operand == Operand.Immediate64)
