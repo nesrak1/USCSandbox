@@ -11,12 +11,13 @@ namespace USCSandbox
         {
             if (args.Length < 1)
             {
-                Console.WriteLine("USCS [bundle path] [assets path] [shader path id] <--platform> <--version> <--all>");
+                Console.WriteLine("USCS [bundle path] [assets path] [shader path id] <--platform> <--version> <--all> <--disasm>");
                 Console.WriteLine("  [bundle path (or \"null\" for no bundle)]");
                 Console.WriteLine("  [assets path (or file name in bundle)]");
                 Console.WriteLine("  [shader path id (or --all to load all shaders)]");
                 Console.WriteLine("  --platform <[d3d11, Switch] (or skip this arg for d3d11)>");
                 Console.WriteLine("  --version <unity version override>");
+                Console.WriteLine("  --disasm (comment each instruction with its disassembly)");
                 return;
             }
 
@@ -43,6 +44,9 @@ namespace USCSandbox
                             break;
                         case "--all":
                             allSet = true;
+                            break;
+                        case "--disasm":
+                            AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.DirectX.DirectXProgramToUSIL.EmitDisassembly = true;
                             break;
                         default:
                             Console.WriteLine($"Optional argmuent {arg} is invalid.");

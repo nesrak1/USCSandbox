@@ -22,6 +22,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
 
         private Dictionary<int, ResourceDimension> _resourceToDimension;
 
+        private Dictionary<int, int> _resourceToStride; // structured buffer register -> element bytes
+
         public DirectXProgramToUSIL(DirectXCompiledShader dxShader)
         {
             _dxShader = dxShader;
@@ -38,7 +40,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 { Opcode.imul, new InstHandler(HandleIMul) },
                 { Opcode.umul, new InstHandler(HandleIMul) },
                 { Opcode.div, new InstHandler(HandleDiv) },
-                { Opcode.udiv, new InstHandler(HandleDiv) },
+                { Opcode.udiv, new InstHandler(HandleUDiv) },
                 { Opcode.mad, new InstHandler(HandleMad) },
                 { Opcode.imad, new InstHandler(HandleMad) },
                 { Opcode.and, new InstHandler(HandleAnd) },
@@ -69,6 +71,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 { Opcode.sincos, new InstHandler(HandleSincos) },
                 { Opcode.ishl, new InstHandler(HandleIShl) },
                 { Opcode.ishr, new InstHandler(HandleIShr) },
+                { Opcode.ubfe, new InstHandler(HandleUbfe) },
+                { Opcode.bfi, new InstHandler(HandleBfi) },
                 { Opcode.ushr, new InstHandler(HandleIShr) },
                 { Opcode.dp2, new InstHandler(HandleDp2) },
                 { Opcode.dp3, new InstHandler(HandleDp3) },
@@ -118,10 +122,12 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 ////dec
                 { Opcode.dcl_temps, new InstHandler(HandleTemps) },
                 { Opcode.dcl_resource, new InstHandler(HandleResource) },
+                { Opcode.dcl_resource_structured, new InstHandler(HandleResourceStructured) },
                 { Opcode.customdata, new InstHandler(HandleCustomData) }
             };
 
             _resourceToDimension = new Dictionary<int, ResourceDimension>();
+            _resourceToStride = new Dictionary<int, int>();
         }
 
         public void Convert()
@@ -130,6 +136,9 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             ConvertInputs();
             ConvertOutputs();
         }
+
+        // Set by --disasm: precede each instruction's HLSL with its disassembly as a comment.
+        public static bool EmitDisassembly;
 
         private void ConvertInstructions()
         {
@@ -141,9 +150,32 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             for (int i = 0; i < instructions.Count; i++)
             {
                 SHDRInstruction inst = instructions[i];
+                if (EmitDisassembly && !SHDRInstruction.IsDeclaration(inst.opcode))
+                {
+                    int ignoreDisasm = 0;
+                    Instructions.Add(new USILInstruction
+                    {
+                        instructionType = USILInstructionType.Comment,
+                        destOperand = new USILOperand
+                        {
+                            comment = DirectXDisassemblyHelper.DisassembleInstruction(inst, ref ignoreDisasm),
+                            operandType = USILOperandType.Comment
+                        },
+                        srcOperands = new List<USILOperand>()
+                    });
+                }
                 if (_instructionHandlers.ContainsKey(inst.opcode))
                 {
+                    int first = Instructions.Count;
                     _instructionHandlers[inst.opcode](inst);
+                    // The handlers set it by hand on some opcodes only; the flag belongs to whatever the instruction produced.
+                    for (int k = first; k < Instructions.Count; k++)
+                    {
+                        if (inst.saturated && Instructions[k].instructionType != USILInstructionType.Comment && !Instructions[k].isIntVariant)
+                        {
+                            Instructions[k].saturate = true;
+                        }
+                    }
                 }
                 else if (!SHDRInstruction.IsDeclaration(inst.opcode))
                 {
@@ -509,8 +541,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             }
             else if (destMask.Length == 1)
             {
-                // with mask size 1, all inputs are also only size 1
-                return new int[] { srcMask[0] };
+                // select_1 sources hold one component; swizzle-mode sources (e.g. t# in sample) are indexed by the dest component
+                return new int[] { srcMask.Length == 4 ? srcMask[destMask[0]] : srcMask[0] };
             }
             else //dest.mask.Length == (2 || 3)
             {
@@ -1299,8 +1331,97 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
                 usilSrc1
             };
             usilInst.isIntVariant = true;
+            usilInst.isIntUnsigned = inst.opcode == Opcode.ushr;
 
             Instructions.Add(usilInst);
+        }
+
+        // ubfe dest, width, offset, src: per component, the field of width bits at offset of src.
+        private void HandleUbfe(SHDRInstruction inst)
+        {
+            SHDRInstructionOperand dest = inst.operands[0];
+            List<USILOperand> srcs = new List<USILOperand>();
+            for (int i = 1; i < 4; i++)
+            {
+                USILOperand usilSrc = new USILOperand();
+                FillUSILOperand(inst.operands[i], usilSrc, MapMask(dest.swizzle, inst.operands[i].swizzle), true);
+                srcs.Add(usilSrc);
+            }
+            USILOperand usilDest = new USILOperand();
+            FillUSILOperand(dest, usilDest, dest.swizzle, true);
+
+            Instructions.Add(new USILInstruction
+            {
+                instructionType = USILInstructionType.BitFieldExtract,
+                destOperand = usilDest,
+                srcOperands = srcs, // width, offset, src
+                isIntVariant = true,
+                isIntUnsigned = true
+            });
+        }
+
+        // bfi dest, width, offset, insert, base: per component, base with the field of width bits at offset replaced by
+        // the low bits of insert.
+        private void HandleBfi(SHDRInstruction inst)
+        {
+            SHDRInstructionOperand dest = inst.operands[0];
+            List<USILOperand> srcs = new List<USILOperand>();
+            for (int i = 1; i < 5; i++)
+            {
+                USILOperand usilSrc = new USILOperand();
+                FillUSILOperand(inst.operands[i], usilSrc, MapMask(dest.swizzle, inst.operands[i].swizzle), true);
+                srcs.Add(usilSrc);
+            }
+            USILOperand usilDest = new USILOperand();
+            FillUSILOperand(dest, usilDest, dest.swizzle, true);
+
+            Instructions.Add(new USILInstruction
+            {
+                instructionType = USILInstructionType.BitFieldInsert,
+                destOperand = usilDest,
+                srcOperands = srcs, // width, offset, insert, base
+                isIntVariant = true,
+                isIntUnsigned = true
+            });
+        }
+
+        // udiv quotient, remainder, src0, src1: either result may be Null. The remainder goes first unless it overwrites a
+        // source, as the compiler often writes the quotient over src0.
+        private void HandleUDiv(SHDRInstruction inst)
+        {
+            SHDRInstructionOperand src0 = inst.operands[2];
+            SHDRInstructionOperand src1 = inst.operands[3];
+            bool remainderFirst = !Overlaps(inst.operands[1], src0) && !Overlaps(inst.operands[1], src1);
+            foreach (int d in remainderFirst ? new[] { 1, 0 } : new[] { 0, 1 })
+            {
+                SHDRInstructionOperand dest = inst.operands[d];
+                if (dest.operand == Operand.Null)
+                {
+                    continue;
+                }
+
+                USILOperand usilDest = new USILOperand();
+                USILOperand usilSrc0 = new USILOperand();
+                USILOperand usilSrc1 = new USILOperand();
+                FillUSILOperand(dest, usilDest, dest.swizzle, true);
+                FillUSILOperand(src0, usilSrc0, MapMask(dest.swizzle, src0.swizzle), true);
+                FillUSILOperand(src1, usilSrc1, MapMask(dest.swizzle, src1.swizzle), true);
+
+                Instructions.Add(new USILInstruction
+                {
+                    instructionType = d == 0 ? USILInstructionType.Divide : USILInstructionType.Remainder,
+                    destOperand = usilDest,
+                    srcOperands = new List<USILOperand> { usilSrc0, usilSrc1 },
+                    isIntVariant = true,
+                    isIntUnsigned = true
+                });
+            }
+        }
+
+        private static bool Overlaps(SHDRInstructionOperand dest, SHDRInstructionOperand src)
+        {
+            return dest.operand == Operand.Temp && src.operand == Operand.Temp
+                && dest.arraySizes.Length > 0 && src.arraySizes.Length > 0 && dest.arraySizes[0] == src.arraySizes[0];
         }
 
         private void HandleDp2(SHDRInstruction inst)
@@ -1628,7 +1749,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             FillUSILOperand(dest, usilDest, dest.swizzle, false);
             FillUSILOperand(srcAddress, usilSrcAddress, srcAddress.swizzle, true);
             FillUSILOperand(srcByteOffset, usilSrcByteOffset, srcByteOffset.swizzle, true);
-            FillUSILOperand(src0, usilSrc0, src0.swizzle, false);
+            // The buffer's swizzle picks, per destination component, a dword from the byte offset on.
+            FillUSILOperand(src0, usilSrc0, MapMask(dest.swizzle, src0.swizzle), false);
 
             usilInst.instructionType = USILInstructionType.LoadResourceStructured;
 
@@ -1637,7 +1759,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             {
                 usilSrcAddress,
                 usilSrcByteOffset,
-                usilSrc0
+                usilSrc0,
+                new USILOperand(_resourceToStride.GetValueOrDefault(src0.arraySizes[0]))
             };
 
             Instructions.Add(usilInst);
@@ -2160,6 +2283,11 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Direct
             ResourceDimension dimension = inst.declData.resourceDimension;
             int regIndex = inst.declData.operands[0].arraySizes[0]; // todo: not always tX
             _resourceToDimension[regIndex] = dimension;
+        }
+
+        private void HandleResourceStructured(SHDRInstruction inst)
+        {
+            _resourceToStride[inst.declData.operands[0].arraySizes[0]] = inst.declData.structuredStride;
         }
 
         private void HandleCustomData(SHDRInstruction inst)

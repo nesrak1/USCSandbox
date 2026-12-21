@@ -117,31 +117,53 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.USIL.Metadders
                     }
                 }
 
-                // Multiple params got opto'd into one operation
+                // Multiple params got opto'd into one operation: one child per run of components of the same param, in
+                // the operand's order (the swizzle is indexed by destination channel, not by param).
                 if (cbParams.Count > 1)
                 {
                     operand.operandType = USILOperandType.Multiple;
-                    operand.children = new USILOperand[cbParams.Count];
 
-                    int i = 0;
-                    List<string> paramStrs = new List<string>();
-                    foreach (ConstantBufferParameter param in cbParams)
+                    List<USILOperand> children = new List<USILOperand>();
+                    ConstantBufferParameter? runParam = null;
+                    List<int> runMask = new List<int>();
+                    void FlushRun()
                     {
+                        if (runParam == null)
+                        {
+                            return;
+                        }
                         USILOperand childOperand = new USILOperand();
                         childOperand.operandType = USILOperandType.ConstantBuffer;
-
-                        // apparently switch has column long, whereas directx has row long
-                        int maxRowOrColumnLength = Math.Max(param.Rows, param.Columns);
-
-                        childOperand.mask = MatchMaskToConstantBuffer(operand.mask, param.Index, maxRowOrColumnLength);
-                        childOperand.metadataName = param.ParamName;
+                        childOperand.mask = runMask.ToArray();
+                        childOperand.metadataName = runParam.ParamName;
                         childOperand.metadataNameAssigned = true;
                         childOperand.arrayRelative = operand.arrayRelative;
-                        childOperand.arrayIndex -= param.Index / 16;
-                        childOperand.metadataNameWithArray = operand.arrayRelative != null && (!param.IsMatrix || param.ArraySize > 1);
-
-                        operand.children[i++] = childOperand;
+                        childOperand.arrayIndex -= runParam.Index / 16;
+                        childOperand.metadataNameWithArray = operand.arrayRelative != null && (!runParam.IsMatrix || runParam.ArraySize > 1);
+                        children.Add(childOperand);
+                        runParam = null;
+                        runMask = new List<int>();
                     }
+
+                    for (int c = 0; c < operand.mask.Length; c++)
+                    {
+                        int address = operandMaskAddresses[c];
+                        ConstantBufferParameter? owner = cbParams.FirstOrDefault(p =>
+                            address >= p.Index && address < p.Index + p.Rows * p.Columns * 4 * (p.ArraySize == 0 ? 1 : p.ArraySize));
+                        if (owner == null)
+                        {
+                            continue;
+                        }
+                        if (owner != runParam)
+                        {
+                            FlushRun();
+                            runParam = owner;
+                        }
+                        runMask.Add(operand.mask[c] - owner.Index / 4 % 4);
+                    }
+                    FlushRun();
+
+                    operand.children = children.ToArray();
                 }
                 else if (cbParams.Count == 1)
                 {
@@ -170,26 +192,13 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.USIL.Metadders
                     operand.metadataNameAssigned = true;
                     operand.metadataNameWithArray = param.ArraySize > 1;
 
-                    if (cbMasks.Count == maxRowOrColumnLength && !param.IsMatrix)
+                    // Only an identity mask covering the whole param may be hidden; a permuted one (e.g. _Rotation.zzxy) must print.
+                    if (cbMasks.Count == maxRowOrColumnLength && !param.IsMatrix && cbMasks.Select((m, i) => m == i).All(x => x))
                     {
                         operand.displayMask = false;
                     }
                 }
             }
-        }
-
-        private static int[] MatchMaskToConstantBuffer(int[] mask, int pos, int size)
-        {
-            int offset = pos / 4 % 4;
-            List<int> result = new List<int>();
-            for (int i = 0; i < mask.Length; i++)
-            {
-                if (mask[i] >= offset && mask[i] < offset + size)
-                {
-                    result.Add(mask[i] - offset);
-                }
-            }
-            return result.ToArray();
         }
     }
 }

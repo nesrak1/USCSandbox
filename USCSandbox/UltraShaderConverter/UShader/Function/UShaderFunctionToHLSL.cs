@@ -48,7 +48,12 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 { USILInstructionType.Round, new InstHandler(HandleRound) },
                 { USILInstructionType.Truncate, new InstHandler(HandleTruncate) },
                 { USILInstructionType.IntToFloat, new InstHandler(HandleIntToFloat) },
+                { USILInstructionType.UIntToFloat, new InstHandler(HandleIntToFloat) },
                 { USILInstructionType.FloatToInt, new InstHandler(HandleFloatToInt) },
+                { USILInstructionType.FloatToUInt, new InstHandler(HandleFloatToInt) },
+                { USILInstructionType.BitFieldExtract, new InstHandler(HandleBitFieldExtract) },
+                { USILInstructionType.BitFieldInsert, new InstHandler(HandleBitFieldInsert) },
+                { USILInstructionType.Remainder, new InstHandler(HandleRemainder) },
                 { USILInstructionType.Sine, new InstHandler(HandleSine) },
                 { USILInstructionType.Cosine, new InstHandler(HandleCosine) },
                 { USILInstructionType.ShiftLeft, new InstHandler(HandleShiftLeft) },
@@ -60,6 +65,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 { USILInstructionType.SampleComparison, new InstHandler(HandleSample) },
                 { USILInstructionType.SampleComparisonLODZero, new InstHandler(HandleSample) },
                 { USILInstructionType.SampleLOD, new InstHandler(HandleSampleLOD) },
+                { USILInstructionType.SampleLODBias, new InstHandler(HandleSampleLOD) },
                 { USILInstructionType.SampleDerivative, new InstHandler(HandleSampleDerivative) },
                 { USILInstructionType.LoadResource, new InstHandler(HandleLoadResource) },
                 { USILInstructionType.LoadResourceMultisampled, new InstHandler(HandleLoadResource) },
@@ -154,6 +160,10 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                     if (_instructionHandlers.ContainsKey(inst.instructionType))
                     {
                         _instructionHandlers[inst.instructionType](inst);
+                    }
+                    else
+                    {
+                        AppendLine($"// Unprinted {inst.instructionType}");
                     }
                 }
             }
@@ -254,7 +264,10 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleDivide(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = WrapSaturate(inst, $"{srcOps[0]} / {srcOps[1]}");
+            int n = inst.destOperand.GetValueCount();
+            string value = inst.isIntVariant
+                ? $"uint{n}({srcOps[0]}) / uint{n}({srcOps[1]})"
+                : WrapSaturate(inst, $"{srcOps[0]} / {srcOps[1]}");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -309,7 +322,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleMinimum(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"min({srcOps[0]}, {srcOps[1]})";
+            string value = WrapSaturate(inst, $"min({srcOps[0]}, {srcOps[1]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -317,7 +330,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleMaximum(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"max({srcOps[0]}, {srcOps[1]})";
+            string value = WrapSaturate(inst, $"max({srcOps[0]}, {srcOps[1]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -325,7 +338,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleSquareRoot(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"sqrt({srcOps[0]})";
+            string value = WrapSaturate(inst, $"sqrt({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -333,7 +346,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleSquareRootReciprocal(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"rsqrt({srcOps[0]})";
+            string value = WrapSaturate(inst, $"rsqrt({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -341,7 +354,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleLogarithm2(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"log({srcOps[0]})";
+            string value = WrapSaturate(inst, $"log2({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -349,7 +362,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleToThePower(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"pow({srcOps[0]}, {srcOps[1]})";
+            string value = WrapSaturate(inst, $"pow({srcOps[0]}, {srcOps[1]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -357,7 +370,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleReciprocal(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"rcp({srcOps[0]})";
+            string value = WrapSaturate(inst, $"rcp({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -365,7 +378,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleFractional(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"frac({srcOps[0]})";
+            string value = WrapSaturate(inst, $"frac({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -373,7 +386,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleFloor(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"floor({srcOps[0]})";
+            string value = WrapSaturate(inst, $"floor({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -381,7 +394,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleCeiling(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"ceil({srcOps[0]})";
+            string value = WrapSaturate(inst, $"ceil({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -389,7 +402,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleRound(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"round({srcOps[0]})";
+            string value = WrapSaturate(inst, $"round({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -397,7 +410,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleTruncate(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"trunc({srcOps[0]})";
+            string value = WrapSaturate(inst, $"trunc({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -413,15 +426,64 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleFloatToInt(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"asint({srcOps[0]})";
+            // Registers hold values here, not bits: the conversion truncates.
+            string value = $"trunc({srcOps[0]})";
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        private void HandleRemainder(USILInstruction inst)
+        {
+            List<USILOperand> srcOps = inst.srcOperands;
+            int n = inst.destOperand.GetValueCount();
+            string value = $"uint{n}({srcOps[0]}) % uint{n}({srcOps[1]})";
+            string comment = CommentString(inst);
+            AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        private void HandleBitFieldExtract(USILInstruction inst)
+        {
+            List<USILOperand> srcOps = inst.srcOperands; // width, offset, src
+            int n = inst.destOperand.GetValueCount();
+            string value = $"(uint{n}({srcOps[2]}) >> uint{n}({srcOps[1]})) & {FieldMask(srcOps[0], null, n)}";
+            string comment = CommentString(inst);
+            AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        private void HandleBitFieldInsert(USILInstruction inst)
+        {
+            List<USILOperand> srcOps = inst.srcOperands; // width, offset, insert, base
+            int n = inst.destOperand.GetValueCount();
+            string mask = FieldMask(srcOps[0], srcOps[1], n);
+            string value = $"((uint{n}({srcOps[2]}) << uint{n}({srcOps[1]})) & {mask}) | (uint{n}({srcOps[3]}) & ~{mask})";
+            string comment = CommentString(inst);
+            AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        // The mask of a bit field of width bits, shifted to offset when given: a literal when both are immediates.
+        private static string FieldMask(USILOperand width, USILOperand? offset, int n)
+        {
+            bool immediate = width.operandType == USILOperandType.ImmediateInt
+                && (offset == null || offset.operandType == USILOperandType.ImmediateInt);
+            if (!immediate)
+            {
+                string bits = $"((1u << uint{n}({width})) - 1u)";
+                return offset == null ? bits : $"({bits} << uint{n}({offset}))";
+            }
+            uint[] masks = new uint[width.immValueInt.Length];
+            for (int i = 0; i < masks.Length; i++)
+            {
+                int w = width.immValueInt[i] & 31;
+                int o = offset == null ? 0 : offset.immValueInt[i] & 31;
+                masks[i] = (uint)((((1L << w) - 1) << o) & 0xffffffffL);
+            }
+            return masks.Length == 1 ? $"{masks[0]}u" : $"uint{masks.Length}({string.Join(", ", masks.Select(m => $"{m}u"))})";
         }
 
         private void HandleSine(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"sin({srcOps[0]})";
+            string value = WrapSaturate(inst, $"sin({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -429,7 +491,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
         private void HandleCosine(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"cos({srcOps[0]})";
+            string value = WrapSaturate(inst, $"cos({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -487,7 +549,8 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             }
             else
             {
-                op0Text = $"int{op0IntSize}({srcOp0})";
+                // ushr shifts in zeros, ishr the sign bit.
+                op0Text = $"{(inst.isIntUnsigned ? "uint" : "int")}{op0IntSize}({srcOp0})";
             }
 
             if (srcOp1.operandType == USILOperandType.ImmediateInt)
@@ -510,6 +573,15 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             string value = WrapSaturate(inst, $"dot({srcOps[0]}, {srcOps[1]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
+        }
+
+        // The resource operand carries the channel swizzle (e.g. t4.wy for DXT5nm normals); identity needs none.
+        private static string ResourceSwizzle(USILOperand resource)
+        {
+            int[] m = resource.mask;
+            if (m == null || m.Length == 0 || m.Select((c, i) => c == i).All(x => x))
+                return "";
+            return "." + new string(m.Select(c => "xyzw"[c]).ToArray());
         }
 
         private void HandleSample(USILInstruction inst)
@@ -546,12 +618,16 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 };
             }
             string comment = CommentString(inst);
+            value = WrapSaturate(inst, value + ResourceSwizzle(srcOps[1]));
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
+        // Also prints SampleLODBias, whose fourth operand is the bias.
         private void HandleSampleLOD(USILInstruction inst)
         {
             List<USILOperand> srcOps = inst.srcOperands;
+            string kind = inst.instructionType == USILInstructionType.SampleLODBias ? "bias" : "lod";
+            string kindMacro = kind.ToUpperInvariant();
             USILOperand textureOperand = srcOps[2];
             bool samplerType = srcOps[4].immValueInt[0] == 1;
             string args;
@@ -569,12 +645,12 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             {
                 value = textureOperand.operandType switch
                 {
-                    USILOperandType.Sampler2D => $"tex2Dlod({args})",
-                    USILOperandType.Sampler3D => $"tex3Dlod({args})",
-                    USILOperandType.SamplerCube => $"texCUBElod({args})",
-                    USILOperandType.Sampler2DArray => $"UNITY_SAMPLE_TEX2DARRAY_LOD({args})",
-                    USILOperandType.SamplerCubeArray => $"UNITY_SAMPLE_TEXCUBEARRAY_LOD({args})",
-                    _ => $"texNDlod({args})" // unknown real type
+                    USILOperandType.Sampler2D => $"tex2D{kind}({args})",
+                    USILOperandType.Sampler3D => $"tex3D{kind}({args})",
+                    USILOperandType.SamplerCube => $"texCUBE{kind}({args})",
+                    USILOperandType.Sampler2DArray => $"UNITY_SAMPLE_TEX2DARRAY_{kindMacro}({args})",
+                    USILOperandType.SamplerCubeArray => $"UNITY_SAMPLE_TEXCUBEARRAY_{kindMacro}({args})",
+                    _ => $"texND{kind}({args})" // unknown real type
                 };
             }
             else
@@ -591,6 +667,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 };
             }
             string comment = CommentString(inst);
+            value = WrapSaturate(inst, value + ResourceSwizzle(srcOps[1]));
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
@@ -608,6 +685,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 _ => $"texNDgrad({args})" // unknown real type
             };
             string comment = CommentString(inst);
+            value = WrapSaturate(inst, value + ResourceSwizzle(srcOps[1]));
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
@@ -620,14 +698,20 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
 
+        // A buffer of single dwords reads as name[index]; others as the dwords from the byte offset of the element, picked
+        // by the swizzle. The element type is not recorded, so values print untyped.
         private void HandleLoadResourceStructured(USILInstruction inst)
         {
-            // todo (won't work because struct doesn't exist)
-            // DXDecompiler: ((float4[arraySize])_Buffer.Load(srcAddress))[srcByteOffset / 16];
-            // 3DMigoto: _Buffer[srcAddress].val[srcByteOffset/4]; (with /4 literally part of the output lmao)
-            // yo idk
-            List<USILOperand> srcOps = inst.srcOperands;
-            string value = $"((float4[1]){srcOps[2]}.Load({srcOps[0]}))[{srcOps[1].immValueInt[0] / 16}]";
+            List<USILOperand> srcOps = inst.srcOperands; // index, byte offset, buffer, stride
+            USILOperand buffer = srcOps[2];
+            int stride = srcOps[3].immValueInt[0];
+            string name = buffer.metadataNameAssigned ? buffer.metadataName : $"rsc{buffer.registerIndex}";
+            bool singleDword = stride == 4 && srcOps[1].operandType == USILOperandType.ImmediateInt
+                && srcOps[1].immValueInt[0] == 0 && buffer.mask.All(c => c == 0);
+            string swizzle = string.Concat(buffer.mask.Select(c => "xyzw"[c]));
+            string value = singleDword
+                ? $"{name}[{srcOps[0]}]"
+                : $"{name}.Load4({srcOps[0]} * {stride} + {srcOps[1]}).{swizzle}";
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
@@ -718,7 +802,7 @@ namespace AssetRipper.Export.Modules.Shaders.UltraShaderConverter.UShader.Functi
                 USILInstructionType.DerivativeRenderTargetYFine => "ddy_fine",
                 _ => "dd?"
             };
-            string value = $"{fun}({srcOps[0]})";
+            string value = WrapSaturate(inst, $"{fun}({srcOps[0]})");
             string comment = CommentString(inst);
             AppendLine($"{comment}{inst.destOperand} = {value};");
         }
